@@ -21,9 +21,9 @@ def _post(port, path, body, headers=None):
     return r.status, data
 
 
-def _stack():
+def _stack(policy_path=None):
     psrv, prov = provider.serve(0)
-    pol = gateway.load_policy(str(ROOT / "submission" / "policy.py"))
+    pol = gateway.load_policy(str(policy_path or ROOT / "submission" / "policy.py"))
     gsrv, gw, _ = gateway.serve(psrv.server_address[1], pol)
     return psrv, prov, gsrv, gw
 
@@ -54,7 +54,7 @@ def test_bad_key_is_401():
 
 
 def test_provider_outage_and_rate_limit():
-    psrv, _, gsrv, _ = _stack()
+    psrv, _, gsrv, _ = _stack(ROOT / "submission/experiments/starter.py")
     pp = psrv.server_address[1]
     try:
         _post(pp, "/admin/chaos", {"down_models": ["main-large"]})
@@ -73,7 +73,10 @@ def test_provider_outage_and_rate_limit():
 
 
 def test_burn_replay_flags_naive_rule(tmp_path):
-    subprocess.run([sys.executable, str(ROOT / "lab.py"), "burn", "--out", str(tmp_path / "r")], check=True,
+    alerts = tmp_path / "naive-alerts.json"
+    alerts.write_text(json.dumps({"rules": [{"name": "naive", "severity": "page",
+        "long_window_min": 5, "short_window_min": 5, "burn_rate": 1.0}]}))
+    subprocess.run([sys.executable, str(ROOT / "lab.py"), "burn", "--alerts", str(alerts), "--out", str(tmp_path / "r")], check=True,
                    capture_output=True)
     rep = json.loads((tmp_path / "r" / "alerts.json").read_text())
     s = rep["summary"] if "summary" in rep else rep
